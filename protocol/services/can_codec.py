@@ -420,10 +420,27 @@ class CanCodec:
         return raw.to_bytes(field.length, "little")
 
     def _pack_bcd(self, field: FieldDef, value: Any) -> bytes:
-        """压缩 BCD 编码: 字符串 "13 20 15 11 10 20 19" → bytes"""
+        """压缩 BCD 编码
+
+        支持：
+        - 十六进制字符串 "13 20 15"（每个空格分隔的片段为 1 字节）
+        - 十进制字符串 "25"（按位数填入）
+        - 整数 25 → 0x25（单字节）；多字节按低位在前
+        """
         if isinstance(value, str):
-            parts = value.strip().split()
+            s = value.strip()
+            if " " not in s and s.isdigit() and len(s) <= field.length * 2:
+                s = s.zfill(field.length * 2)
+                return bytes(int(s[i:i + 2], 16) for i in range(0, len(s), 2))
+            parts = s.split()
             return bytes(int(p, 16) for p in parts)
+        if isinstance(value, int):
+            out = []
+            v = abs(value)
+            for _ in range(field.length):
+                out.append((((v % 100) // 10) << 4) | (v % 10))
+                v //= 100
+            return bytes(reversed(out))
         return bytes(value)
 
     def _pack_ascii(self, field: FieldDef, value: Any) -> bytes:
