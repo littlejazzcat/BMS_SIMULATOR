@@ -79,6 +79,7 @@ def _parse_protocol(raw: dict) -> ProtocolDefinition:
                     data_type=f_raw.get("data_type", "int_le"),
                     resolution=f_raw.get("resolution"),
                     offset=f_raw.get("offset"),
+                    encoding=f_raw.get("encoding"),
                     unit=f_raw.get("unit"),
                     range_min=f_raw.get("range_min"),
                     range_max=f_raw.get("range_max"),

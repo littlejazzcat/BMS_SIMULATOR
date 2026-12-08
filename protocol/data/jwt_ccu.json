@@ -1,0 +1,317 @@
+{
+  "meta": {
+    "protocol_name": "JWT-CCU（ZRN v1.2）",
+    "protocol_id": "jwt_ccu_v1.2",
+    "version": "V1.2",
+    "standard": "ZRN protocol ccs 1.2 (2024-03-26)",
+    "baud_rate": 250000,
+    "frame_format": "CAN_2.0B_EXTENDED"
+  },
+  "can_id_schema": {
+    "total_bits": 29,
+    "fields": [
+      {"name": "priority", "bit_start": 26, "bit_len": 3, "description": "优先权"},
+      {"name": "edp", "bit_start": 25, "bit_len": 1, "fixed_value": 0},
+      {"name": "dp", "bit_start": 24, "bit_len": 1, "fixed_value": 0},
+      {"name": "pf", "bit_start": 16, "bit_len": 8, "description": "命令码"},
+      {"name": "ps", "bit_start": 8, "bit_len": 8, "description": "目标地址"},
+      {"name": "sa", "bit_start": 0, "bit_len": 8, "description": "源地址"}
+    ],
+    "message_identifier": "pf",
+    "identifier_field": "pf"
+  },
+  "addresses": {
+    "EVSE": {"value": 86, "hex": "0x56", "name": "充电机"},
+    "SECC": {"value": 244, "hex": "0xF4", "name": "车辆"}
+  },
+  "encoding_rules": {
+    "default_byte_order": "little_endian",
+    "undefined_bit_fill": 1
+  },
+  "message_matcher": {
+    "type": "pf_based",
+    "match_field": "pf"
+  },
+  "message_groups": [
+    {"name": "充电握手阶段", "messages": ["CHM", "BHM", "CRM", "BRM"]},
+    {"name": "充电参数配置阶段", "messages": ["BCP", "CTS", "CML", "BRO", "CRO"]},
+    {"name": "充电阶段", "messages": ["BCL", "BCS", "CCS", "BSM"]},
+    {"name": "充电结束阶段", "messages": ["BST", "CST", "BSD", "CSD"]},
+    {"name": "错误报文", "messages": ["BEM"]}
+  ],
+  "messages": [
+    {
+      "name": "充电机握手报文",
+      "abbr": "CHM",
+      "identifier": {"pf": 38},
+      "can_id_template": {"priority": 6, "pf": 38, "ps": 244, "sa": 86},
+      "direction": "充电机→车辆",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电握手阶段",
+      "fields": [
+        {"name": "启动SECC", "byte_start": 4, "length": 1, "data_type": "int_le", "enum": {"16": "启动"}, "description": "0x10-启动，其他无效", "required": true},
+        {"name": "EVSE最大功率", "byte_start": 5, "length": 2, "data_type": "int_le", "resolution": 1.0, "unit": "kW", "description": "精度 1.0", "required": true}
+      ]
+    },
+    {
+      "name": "充电机辨识报文",
+      "abbr": "CRM",
+      "identifier": {"pf": 1},
+      "can_id_template": {"priority": 6, "pf": 1, "ps": 244, "sa": 86},
+      "direction": "充电机→车辆",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电握手阶段",
+      "fields": [
+        {"name": "辨识标志", "byte_start": 1, "length": 1, "data_type": "int_le", "enum": {"0": "未辨识", "170": "已辨识"}, "description": "0x00-未辨识，0xAA-收到BRM后发送", "required": true}
+      ]
+    },
+    {
+      "name": "充电机最大输出能力报文",
+      "abbr": "CML",
+      "identifier": {"pf": 8},
+      "can_id_template": {"priority": 6, "pf": 8, "ps": 244, "sa": 86},
+      "direction": "充电机→车辆",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电参数配置阶段",
+      "fields": [
+        {"name": "EVSE最大电压", "byte_start": 1, "length": 2, "data_type": "int_le", "resolution": 0.1, "unit": "V", "required": true},
+        {"name": "EVSE最小电压", "byte_start": 3, "length": 2, "data_type": "int_le", "resolution": 0.1, "unit": "V", "required": true},
+        {"name": "EVSE最大电流", "byte_start": 5, "length": 2, "data_type": "int_le", "resolution": 0.1, "offset": 400.0, "encoding": "sign_magnitude", "unit": "A", "description": "最高位=方向：1→400+value，0→400-value", "required": true},
+        {"name": "EVSE最小电流", "byte_start": 7, "length": 2, "data_type": "int_le", "resolution": 0.1, "offset": 400.0, "encoding": "sign_magnitude", "unit": "A", "required": true}
+      ]
+    },
+    {
+      "name": "充电机时间同步报文",
+      "abbr": "CTS",
+      "identifier": {"pf": 7},
+      "can_id_template": {"priority": 6, "pf": 7, "ps": 244, "sa": 86},
+      "direction": "充电机→车辆",
+      "cycle_ms": 250,
+      "data_length": 7,
+      "stage": "充电参数配置阶段",
+      "fields": [
+        {"name": "秒", "byte_start": 1, "length": 1, "data_type": "bcd", "required": true},
+        {"name": "分", "byte_start": 2, "length": 1, "data_type": "bcd", "required": true},
+        {"name": "时", "byte_start": 3, "length": 1, "data_type": "bcd", "required": true},
+        {"name": "日", "byte_start": 4, "length": 1, "data_type": "bcd", "required": true},
+        {"name": "月", "byte_start": 5, "length": 1, "data_type": "bcd", "required": true},
+        {"name": "年", "byte_start": 6, "length": 1, "data_type": "bcd", "required": true}
+      ]
+    },
+    {
+      "name": "充电机输出准备就绪报文",
+      "abbr": "CRO",
+      "identifier": {"pf": 10},
+      "can_id_template": {"priority": 4, "pf": 10, "ps": 244, "sa": 86},
+      "direction": "充电机→车辆",
+      "cycle_ms": 250,
+      "data_length": 2,
+      "stage": "充电参数配置阶段",
+      "fields": [
+        {"name": "准备好进入预充", "byte_start": 1, "length": 1, "data_type": "int_le", "enum": {"0": "自检阶段", "170": "自检完成准备预充"}, "required": true}
+      ]
+    },
+    {
+      "name": "充电机充电状态报文",
+      "abbr": "CCS",
+      "identifier": {"pf": 18},
+      "can_id_template": {"priority": 6, "pf": 18, "ps": 244, "sa": 86},
+      "direction": "充电机→车辆",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电阶段",
+      "fields": [
+        {"name": "EVSE实际输出电压", "byte_start": 1, "length": 2, "data_type": "int_le", "resolution": 0.1, "unit": "V", "required": true},
+        {"name": "EVSE实际输出电流", "byte_start": 3, "length": 2, "data_type": "int_le", "resolution": 0.1, "offset": 400.0, "encoding": "sign_magnitude", "unit": "A", "required": true},
+        {"name": "EVSE最大功率", "byte_start": 5, "length": 2, "data_type": "int_le", "resolution": 1.0, "unit": "kW", "required": true}
+      ]
+    },
+    {
+      "name": "充电机中止充电报文",
+      "abbr": "CST",
+      "identifier": {"pf": 26},
+      "can_id_template": {"priority": 4, "pf": 26, "ps": 244, "sa": 86},
+      "direction": "充电机→车辆",
+      "cycle_ms": 250,
+      "data_length": 4,
+      "stage": "充电结束阶段",
+      "fields": [
+        {"name": "停止类型", "byte_start": 1, "length": 1, "data_type": "int_le", "enum": {"16": "故障停止", "4": "正常停止"}, "description": "0x10-EVSE故障停止，0x04-EVSE正常停止", "required": true},
+        {"name": "异常标志", "byte_start": 2, "length": 1, "data_type": "int_le", "enum": {"1": "绝缘异常终止"}, "required": true}
+      ]
+    },
+    {
+      "name": "充电机统计数据报文",
+      "abbr": "CSD",
+      "identifier": {"pf": 29},
+      "can_id_template": {"priority": 6, "pf": 29, "ps": 244, "sa": 86},
+      "direction": "充电机→车辆",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电结束阶段",
+      "fields": [
+        {"name": "EVSE实际输出电压", "byte_start": 3, "length": 2, "data_type": "int_le", "resolution": 0.1, "unit": "V", "required": true}
+      ]
+    },
+    {
+      "name": "车辆握手报文",
+      "abbr": "BHM",
+      "identifier": {"pf": 39},
+      "can_id_template": {"priority": 6, "pf": 39, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电握手阶段",
+      "fields": [
+        {"name": "Attenuation Gain", "byte_start": 3, "length": 1, "data_type": "int_le", "description": "该值>0表示车端建立连接", "required": true},
+        {"name": "CP状态", "byte_start": 4, "length": 1, "bit_start": 0, "bit_len": 4, "data_type": "bits", "enum": {"0": "12V未插枪", "1": "9V已插枪", "2": "9V/5%", "3": "6V/5%"}, "required": true},
+        {"name": "SLAC状态", "byte_start": 4, "length": 1, "bit_start": 4, "bit_len": 4, "data_type": "bits", "enum": {"0": "SLAC未启动", "1": "SLAC已启动"}, "required": true},
+        {"name": "版本年", "byte_start": 5, "length": 1, "data_type": "int_le", "required": true},
+        {"name": "固定标识", "byte_start": 6, "length": 1, "data_type": "int_le", "description": "固定 0x33（ZRN-CCS）", "editable": false, "default_value": 51},
+        {"name": "版本月", "byte_start": 7, "length": 1, "data_type": "int_le", "required": true},
+        {"name": "版本日", "byte_start": 8, "length": 1, "data_type": "int_le", "required": true}
+      ]
+    },
+    {
+      "name": "车辆辨识报文",
+      "abbr": "BRM",
+      "identifier": {"pf": 2},
+      "can_id_template": {"priority": 7, "pf": 2, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电握手阶段",
+      "fields": [
+        {"name": "固定字节1", "byte_start": 1, "length": 1, "data_type": "int_le", "editable": false, "default_value": 1},
+        {"name": "固定字节2", "byte_start": 2, "length": 1, "data_type": "int_le", "editable": false, "default_value": 0},
+        {"name": "EV MAC地址", "byte_start": 3, "length": 6, "data_type": "hex", "description": "6 字节 MAC，如 0C:37:96:0B:06:67", "required": true}
+      ]
+    },
+    {
+      "name": "车辆充电参数报文",
+      "abbr": "BCP",
+      "identifier": {"pf": 6},
+      "can_id_template": {"priority": 7, "pf": 6, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 14,
+      "tp": true,
+      "stage": "充电参数配置阶段",
+      "fields": [
+        {"name": "序号1", "byte_start": 1, "length": 1, "data_type": "int_le", "editable": false, "default_value": 1},
+        {"name": "EV最大电流", "byte_start": 5, "length": 2, "data_type": "int_le", "resolution": 0.1, "offset": 400.0, "encoding": "sign_magnitude", "unit": "A", "required": true},
+        {"name": "序号2", "byte_start": 9, "length": 1, "data_type": "int_le", "editable": false, "default_value": 2},
+        {"name": "EV最大电压", "byte_start": 10, "length": 2, "data_type": "int_le", "resolution": 0.1, "unit": "V", "required": true},
+        {"name": "EV的SOC", "byte_start": 13, "length": 2, "data_type": "int_le", "resolution": 0.1, "unit": "%", "required": true}
+      ]
+    },
+    {
+      "name": "车辆准备就绪报文",
+      "abbr": "BRO",
+      "identifier": {"pf": 9},
+      "can_id_template": {"priority": 4, "pf": 9, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 1,
+      "stage": "充电参数配置阶段",
+      "fields": [
+        {"name": "准备好进入自检", "byte_start": 1, "length": 1, "data_type": "int_le", "enum": {"0": "未准备好", "170": "准备进入自检"}, "required": true}
+      ]
+    },
+    {
+      "name": "车辆充电状态报文",
+      "abbr": "BCS",
+      "identifier": {"pf": 17},
+      "can_id_template": {"priority": 7, "pf": 17, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 11,
+      "tp": true,
+      "stage": "充电阶段",
+      "fields": [
+        {"name": "序号1", "byte_start": 1, "length": 1, "data_type": "int_le", "editable": false, "default_value": 1},
+        {"name": "EV的SOC", "byte_start": 8, "length": 1, "data_type": "int_le", "resolution": 1.0, "unit": "%", "required": true},
+        {"name": "序号2", "byte_start": 9, "length": 1, "data_type": "int_le", "editable": false, "default_value": 2},
+        {"name": "EV充电剩余时间", "byte_start": 10, "length": 2, "data_type": "int_le", "resolution": 1.0, "unit": "min", "required": true}
+      ]
+    },
+    {
+      "name": "车辆充电需求报文",
+      "abbr": "BCL",
+      "identifier": {"pf": 16},
+      "can_id_template": {"priority": 6, "pf": 16, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电阶段",
+      "fields": [
+        {"name": "EV需求电压", "byte_start": 1, "length": 2, "data_type": "int_le", "resolution": 0.1, "unit": "V", "required": true},
+        {"name": "EV需求电流", "byte_start": 3, "length": 2, "data_type": "int_le", "resolution": 0.1, "offset": 400.0, "encoding": "sign_magnitude", "unit": "A", "required": true},
+        {"name": "EV最高允许电压", "byte_start": 6, "length": 2, "data_type": "int_le", "resolution": 0.1, "unit": "V", "required": true},
+        {"name": "EV预充完成标志", "byte_start": 8, "length": 1, "data_type": "int_le", "enum": {"0": "预充完成", "1": "预充中"}, "required": true}
+      ]
+    },
+    {
+      "name": "车辆状态报文",
+      "abbr": "BSM",
+      "identifier": {"pf": 19},
+      "can_id_template": {"priority": 6, "pf": 19, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电阶段",
+      "fields": [
+        {"name": "固定字节", "byte_start": 8, "length": 1, "data_type": "int_le", "editable": false, "default_value": 16}
+      ]
+    },
+    {
+      "name": "车辆中止充电报文（异常）",
+      "abbr": "BEM",
+      "identifier": {"pf": 30},
+      "can_id_template": {"priority": 2, "pf": 30, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电结束阶段",
+      "fields": [
+        {"name": "ZRN停止类型", "byte_start": 4, "length": 1, "data_type": "int_le", "enum": {"192": "EV正常停止"}, "description": "0xC0-EV正常停止，其他参考ZRN停止原因", "required": true},
+        {"name": "ZCL停止原因", "byte_start": 5, "length": 2, "data_type": "int_be", "description": "例 0x1F4F→8015 CP异常", "required": true},
+        {"name": "ZRN通用停止原因", "byte_start": 7, "length": 1, "data_type": "int_le", "description": "例 0x50→DIN_ERROR_GENERAL", "required": true},
+        {"name": "ZRN EV故障终止原因", "byte_start": 8, "length": 1, "data_type": "int_le", "description": "bit4~bit7（bit1~bit8）", "required": true}
+      ]
+    },
+    {
+      "name": "车辆中止充电报文（正常）",
+      "abbr": "BST",
+      "identifier": {"pf": 25},
+      "can_id_template": {"priority": 4, "pf": 25, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电结束阶段",
+      "fields": [
+        {"name": "ZRN停止类型", "byte_start": 4, "length": 1, "data_type": "int_le", "enum": {"192": "EV正常停止"}, "description": "0xC0-EV正常停止，其他参考ZRN停止原因", "required": true},
+        {"name": "ZCL停止原因", "byte_start": 5, "length": 2, "data_type": "int_be", "description": "例 0x1F4F→8015 CP异常", "required": true},
+        {"name": "ZRN通用停止原因", "byte_start": 7, "length": 1, "data_type": "int_le", "description": "例 0x50→DIN_ERROR_GENERAL", "required": true},
+        {"name": "ZRN EV故障终止原因", "byte_start": 8, "length": 1, "data_type": "int_le", "required": true}
+      ]
+    },
+    {
+      "name": "车辆统计数据报文",
+      "abbr": "BSD",
+      "identifier": {"pf": 28},
+      "can_id_template": {"priority": 6, "pf": 28, "ps": 86, "sa": 244},
+      "direction": "车辆→充电机",
+      "cycle_ms": 250,
+      "data_length": 8,
+      "stage": "充电结束阶段",
+      "fields": [
+        {"name": "EV的SOC", "byte_start": 1, "length": 1, "data_type": "int_le", "resolution": 1.0, "unit": "%", "required": true},
+        {"name": "焊接检测请求", "byte_start": 8, "length": 1, "data_type": "int_le", "enum": {"0": "检测结束", "1": "检测中"}, "description": "检测中时 CSD 需发送实时枪头电压", "required": true}
+      ]
+    }
+  ]
+}

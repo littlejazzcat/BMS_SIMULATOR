@@ -342,8 +342,9 @@
         {"name": "故障中止", "spn": 3521, "byte_start": 1, "length": 1, "bit_start": 4, "bit_len": 2, "data_type": "bits", "enum": {"0": "正常", "1": "中止", "2": "不可信"}, "required": true},
         {"name": "车辆主动中止", "spn": 3521, "byte_start": 1, "length": 1, "bit_start": 6, "bit_len": 2, "data_type": "bits", "enum": {"0": "正常", "1": "中止", "2": "不可信"}, "required": true},
         {"name": "充电机过温", "spn": 3522, "byte_start": 2, "length": 1, "bit_start": 0, "bit_len": 2, "data_type": "bits", "enum": {"0": "正常", "1": "过热", "2": "不可信"}, "required": true},
-        {"name": "中止充电故障原因", "spn": 3522, "byte_start": 2, "length": 2, "data_type": "int_le", "required": true},
-        {"name": "中止充电错误原因", "spn": 3523, "byte_start": 4, "length": 1, "data_type": "int_le", "required": true}
+        {"name": "电流过大", "spn": 3523, "byte_start": 4, "length": 1, "bit_start": 0, "bit_len": 2, "data_type": "bits", "enum": {"0": "正常", "1": "异常", "2": "不可信"}, "required": true},
+        {"name": "电压异常", "spn": 3523, "byte_start": 4, "length": 1, "bit_start": 2, "bit_len": 2, "data_type": "bits", "enum": {"0": "正常", "1": "异常", "2": "不可信"}, "required": true},
+        {"name": "其他错误", "spn": 3523, "byte_start": 4, "length": 1, "bit_start": 4, "bit_len": 2, "data_type": "bits", "enum": {"0": "正常", "1": "异常", "2": "不可信"}, "required": true}
       ]
     },
     {

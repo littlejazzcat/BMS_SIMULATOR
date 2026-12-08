@@ -9,6 +9,10 @@ class ChargingMode:
     """模式基类（国标）"""
 
     name = "国标"
+    key = "gb"          # 与前端 modeSel 的 value 一致
+    protocol_file = "gbt27930_v1.1.json"   # 该模式使用的协议定义
+    default_params = None                  # None = 用 controller 内置默认参数
+    cycle_overrides = None                 # 覆盖协议里的发送周期（如某些报文默认不发）
 
     def __init__(self):
         self.gun_count = 2              # 自适应用：BMS 检测到的有效插枪数量
@@ -50,6 +54,8 @@ class FastMode(ChargingMode):
     """FAST 大电流协议：电流无偏移有符号；CRM 需含 FAST 标识；BRM 按选项填充标识"""
 
     name = "FAST"
+    key = "fast"
+    protocol_file = "gbt27930_v1.1.json"
     FILL_OPTIONS = ("none", "fast", "ee", "fast_ee")
 
     def __init__(self):
@@ -95,6 +101,8 @@ class AdaptiveMode(ChargingMode):
     """自适应：电流偏移量随 CFC 下发值变化；BFC 周期回复，枪数量比对不停止"""
 
     name = "自适应"
+    key = "adaptive"
+    protocol_file = "gbt27930_v1.1.json"
 
     def __init__(self):
         super().__init__()
@@ -121,10 +129,58 @@ class AdaptiveMode(ChargingMode):
         }
 
 
+class JwtCcuMode(ChargingMode):
+    """JWT-CCU（ZRN）：CAN-ID 与国标同源，数据域自定义"""
+
+    name = "JWT-CCU"
+    key = "jwt"
+    protocol_file = "jwt_ccu.json"
+
+    # 报文默认参数（字段名与 jwt_ccu.json 保持一致）
+    default_params = {
+        "BHM": {
+            "Attenuation Gain": 31,
+            "CP状态": "9V已插枪",
+            "SLAC状态": "SLAC已启动",
+            "版本年": 0x23,
+            "版本月": 0x11,
+            "版本日": 0x09,
+        },
+        "BRM": {"EV MAC地址": "0C:37:96:0B:06:67"},
+        "BCP": {"EV最大电流": 150.0, "EV最大电压": 750.0, "EV的SOC": 15.0},
+        "BRO_00": {"准备好进入自检": "未准备好"},
+        "BRO_AA": {"准备好进入自检": "准备进入自检"},
+        "BCL": {
+            "EV需求电压": 400.0,
+            "EV需求电流": 1.0,
+            "EV最高允许电压": 750.0,
+            "EV预充完成标志": "预充中",
+        },
+        "BSM": {},
+        "BEM": {
+            "ZRN停止类型": "EV正常停止",
+            "ZCL停止原因": 0x1F4F,
+            "ZRN通用停止原因": 0x50,
+            "ZRN EV故障终止原因": 0,
+        },
+        "BST": {
+            "ZRN停止类型": "EV正常停止",
+            "ZCL停止原因": 0x1F4F,
+            "ZRN通用停止原因": 0x50,
+            "ZRN EV故障终止原因": 0,
+        },
+        "BSD": {"EV的SOC": 80, "焊接检测请求": "检测中"},
+    }
+
+    # BEM 默认不发（异常停止时才需要，改周期即可启用）
+    cycle_overrides = {"BEM": 0}
+
+
 MODE_REGISTRY = {
     "gb": GbMode,
     "fast": FastMode,
     "adaptive": AdaptiveMode,
+    "jwt": JwtCcuMode,
 }
 
 

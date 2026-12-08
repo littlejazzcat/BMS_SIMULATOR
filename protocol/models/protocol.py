@@ -16,6 +16,7 @@ class FieldDef:
     data_type: str = "int_le"         # int_le | int_be | float_ieee754 | bits | bcd | ascii
     resolution: Optional[float] = None
     offset: Optional[float] = None
+    encoding: Optional[str] = None            # 特殊编码：sign_magnitude（符号-幅值，最高位为方向）
     unit: Optional[str] = None
     range_min: Optional[float] = None
     range_max: Optional[float] = None

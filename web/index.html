@@ -140,6 +140,7 @@
     <option value="gb" selected>国标</option>
     <option value="fast">FAST</option>
     <option value="adaptive">自适应</option>
+    <option value="jwt">JWT-CCU</option>
   </select>
   <button id="btnStart" class="btn-success">启动充电</button>
   <button id="btnStop" class="btn-danger" disabled>停止充电</button>
@@ -474,7 +475,7 @@ async function loadProtocol() {
     panel.appendChild(makeRow(abbr, '__cycle_ms__', '发送周期', def.cycle_ms, 'ms', null, 'int_le'));
     // 数据域字段
     for (const f of def.fields) {
-      panel.appendChild(makeRow(abbr, f.name, f.name, f.default, f.unit, f.enum, f.data_type));
+      panel.appendChild(makeRow(abbr, f.name, f.name, f.default, f.unit, f.enum, f.data_type, f.min, f.max));
     }
     container.appendChild(panel);
   });
@@ -515,7 +516,7 @@ function addFastFillDropdown() {
   panel.appendChild(row);
 }
 
-function makeRow(abbr, fieldKey, label, defaultValue, unit, enumMap, dataType) {
+function makeRow(abbr, fieldKey, label, defaultValue, unit, enumMap, dataType, min, max) {
   const row = document.createElement('div');
   row.className = 'config-row';
   const lab = document.createElement('label');
@@ -540,6 +541,8 @@ function makeRow(abbr, fieldKey, label, defaultValue, unit, enumMap, dataType) {
       inp.type = 'text';
     } else {
       inp.type = 'number'; inp.step = 'any';
+      if (typeof min === 'number') inp.min = min;
+      if (typeof max === 'number') inp.max = max;
     }
     inp.dataset.abbr = abbr;
     inp.dataset.field = fieldKey;
@@ -701,6 +704,12 @@ $('btnClear').onclick = async () => {
     if (!wasExpanded) line.classList.add('expanded');
   });
   connectWS();
+  // 先同步后端当前模式：决定顶部下拉显示，也影响 loadProtocol（FAST/BFC 相关渲染）
+  const st = await (await fetch('/api/status')).json();
+  if (st.mode_key) {
+    currentMode = st.mode_key;
+    $('modeSel').value = st.mode_key;
+  }
   await loadProtocol();
   const s = await (await fetch('/api/can/status')).json();
   // 刷新后如实回填当前连接参数（避免下拉框回到默认值、与实际连接不符）
@@ -712,7 +721,6 @@ $('btnClear').onclick = async () => {
   updateCanUI(s.connected);
   $('txCount').textContent = s.tx_count;
   $('rxCount').textContent = s.rx_count;
-  const st = await (await fetch('/api/status')).json();
   $('stateText').textContent = st.state;
   currentIsCharging = !!st.is_charging;  // 运行态标志
   $('chkAutoStart').checked = !!st.auto_start;  // 同步自动启动开关

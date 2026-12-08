@@ -136,6 +136,10 @@ class MockTransport(CanTransport):
         if abbr == "BHM":
             self._emit_crm(0x00)
             self._secc_state = "WAITING_BRM"
+        elif abbr == "BRM":
+            # 单帧形式的 BRM（JWT-CCU 等私有协议），国标 BRM 走上面的 TP RTS 分支
+            self._emit_crm(0xAA)
+            self._secc_state = "WAITING_BCP"
         elif abbr == "BRO":
             if frame.data and frame.data[0] == 0xAA:
                 self._emit_cro(0xAA)

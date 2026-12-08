@@ -130,6 +130,7 @@ async def get_status():
     return {
         "state": controller.current_state.value if controller else "未初始化",
         "mode": mode.name if mode else "国标",
+        "mode_key": mode.key if mode else "gb",
         "can_connected": transport.is_connected if transport else False,
         "tx_count": transport.get_status()["tx_count"] if transport else 0,
         "rx_count": transport.get_status()["rx_count"] if transport else 0,
@@ -232,14 +233,16 @@ async def clear_messages():
 
 
 def _field_default(abbr: str, field) -> object:
-    """字段默认值：优先用 controller.DEFAULT_PARAMS 的物理量，否则 enum 第一个值/0"""
+    """字段默认值：优先用当前模式的参数集，否则 enum 第一个值/0"""
     key = "BRO_AA" if abbr == "BRO" else abbr
-    params = ChargingController.DEFAULT_PARAMS.get(key, {})
+    params = (controller.params.get(key, {}) if controller else {})
     if field.name in params:
         return params[field.name]
+    if field.default_value is not None:
+        return field.default_value
     if field.enum:
         return list(field.enum.values())[0]
-    if field.data_type == "ascii":
+    if field.data_type in ("ascii", "hex"):
         return ""
     return 0
 
@@ -248,10 +251,12 @@ def _field_default(abbr: str, field) -> object:
 async def get_protocol():
     """返回所有 BMS 报文（车辆→充电机方向）的字段定义，给前端生成参数表单"""
     result = {}
-    for msg in protocol.messages:
+    proto = controller.protocol if controller else protocol
+    for msg in proto.messages:
         if msg.direction != "车辆→充电机":
             continue
-        cycle = 0 if msg.abbr in ChargingController.OPTIONAL_MESSAGES else msg.cycle_ms
+        cycle = (controller._cycle_ms.get(msg.abbr, msg.cycle_ms)
+                 if controller else msg.cycle_ms)
         result[msg.abbr] = {
             "name": msg.name,
             "cycle_ms": cycle,
@@ -268,7 +273,7 @@ async def get_protocol():
                 for f in msg.fields
             ],
         }
-    # 自适应模式：额外返回 BFC 的枪数量设置
+    # 自适应模式：额外返回 BFC 的可调项（枪数量 + 可选的偏移量/应答信号覆盖）
     if private_protocol and mode and mode.name == "自适应":
         bfc = private_protocol.get_message_by_abbr("BFC")
         if bfc:
@@ -278,6 +283,15 @@ async def get_protocol():
                 "fields": [
                     {"name": "充电枪数量", "unit": "", "resolution": None, "offset": None,
                      "enum": None, "data_type": "int_le", "default": mode.gun_count},
+                    # 留空 = 自动回传 CFC 下发值；编码 × 100 = 实际偏移量（负）
+                    {"name": "电流偏移量", "unit": "编码值（实际偏移 = -编码×100 A）",
+                     "resolution": None, "offset": None, "enum": None,
+                     "data_type": "int_le", "default": None, "min": 0, "max": 255},
+                    # 选「自动」= 按 CFC 与枪数量自动判定（默认）
+                    {"name": "应答信号", "unit": "", "resolution": None, "offset": None,
+                     "enum": {"0": "未收到CFC", "1": "枪数量不一致", "2": "无效",
+                              "3": "枪数量一致", "auto": "自动"},
+                     "data_type": "bits", "default": "自动"},
                 ],
             }
     return result
@@ -329,7 +343,9 @@ async def set_mode(req: ModeRequest):
         mode.gun_count = req.gun_count
     if req.fill_mode is not None:
         mode.fill_mode = req.fill_mode
-    controller.mode = mode
+    if not controller.apply_mode(mode):
+        return {"ok": False, "mode": mode.name,
+                "error": "切换模式失败：协议定义加载异常"}
     return {"ok": True, "mode": mode.name}
 
 

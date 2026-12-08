@@ -31,6 +31,24 @@ class CanCodec:
                 result[field.name] = f"[解码失败: {e}]"
         return result
 
+    def _unpack_hex(self, field: FieldDef, data: bytes) -> str:
+        """定长字节串 → 冒号分隔的十六进制（如 MAC 地址）"""
+        start = field.byte_start - 1
+        chunk = data[start:start + field.length]
+        return ":".join(f"{b:02X}" for b in chunk)
+
+    def _decode_sign_magnitude(self, field: FieldDef, raw: int, override: Dict = None) -> float:
+        """符号-幅值解码：最高位=方向，低位=偏移量两侧的幅值
+
+        例：offset=400, res=0.1；raw=1000(0x03E8) → 400-100=300A
+        """
+        sign = (raw >> 15) & 0x01
+        mag = raw & 0x7FFF
+        offset = override["offset"] if (override and "offset" in override) else (field.offset or 0.0)
+        res = field.resolution or 1.0
+        phys = mag * res
+        return round(offset + phys if sign else offset - phys, 4)
+
     def _unpack_field(self, field: FieldDef, data: bytes, override: Dict = None) -> Any:
         """根据 data_type 分派解包"""
         if field.data_type == "bits":
@@ -43,11 +61,15 @@ class CanCodec:
             return self._unpack_float(field, data)
         elif field.data_type == "int_be":
             return self._unpack_int_be(field, data, override)
+        elif field.data_type == "hex":
+            return self._unpack_hex(field, data)
         else:  # int_le (default)
             return self._unpack_int_le(field, data, override)
 
     def _unpack_int_le(self, field: FieldDef, data: bytes, override: Dict = None) -> Any:
         raw = self._read_bytes_le(data, field.byte_start - 1, field.length)
+        if field.encoding == "sign_magnitude":
+            return self._decode_sign_magnitude(field, raw, override)
         if override and override.get("signed"):
             raw = self._to_signed(raw, field.length)
         if field.enum:
@@ -342,12 +364,16 @@ class CanCodec:
             return self._pack_ascii(field, value)
         elif field.data_type == "float_ieee754":
             return self._pack_float(field, value)
+        elif field.data_type == "hex":
+            return self._pack_hex(field, value)
         else:  # int_le (default)
             return self._pack_int_le(field, value, offset, signed)
 
     def _pack_int_le(self, field: FieldDef, value: Any, offset=None, signed: bool = False) -> bytes:
         raw = self._resolve_enum_value(field, value)
         off = offset if offset is not None else field.offset
+        if field.encoding == "sign_magnitude":
+            return self._encode_sign_magnitude(field, raw, off)
         if field.resolution is not None:
             raw = int(round((raw - (off or 0)) / field.resolution + 1e-9))
         elif isinstance(raw, float):
@@ -370,6 +396,28 @@ class CanCodec:
         if raw < 0:
             raw = 0  # 负值 clamp 到 0（无符号字节装不下）
         return raw.to_bytes(field.length, "big")
+
+    def _pack_hex(self, field: FieldDef, value: Any) -> bytes:
+        """冒号/空格分隔的十六进制字符串 → 定长字节串"""
+        if isinstance(value, str):
+            parts = value.replace(":", " ").replace("-", " ").split()
+            raw = bytes(int(p, 16) & 0xFF for p in parts)
+        elif isinstance(value, (bytes, bytearray)):
+            raw = bytes(value)
+        else:
+            raw = b""
+        return raw[:field.length].ljust(field.length, b"\x00")
+
+    def _encode_sign_magnitude(self, field: FieldDef, value: Any, offset) -> bytes:
+        """符号-幅值编码：最高位=方向，低位=偏移量两侧的幅值"""
+        off = offset if offset is not None else (field.offset or 0.0)
+        res = field.resolution or 1.0
+        diff = float(value) - off
+        sign = 1 if diff >= 0 else 0
+        mag = int(round(abs(diff) / res))
+        mag = max(0, min(0x7FFF, mag))
+        raw = (sign << 15) | mag
+        return raw.to_bytes(field.length, "little")
 
     def _pack_bcd(self, field: FieldDef, value: Any) -> bytes:
         """压缩 BCD 编码: 字符串 "13 20 15 11 10 20 19" → bytes"""
